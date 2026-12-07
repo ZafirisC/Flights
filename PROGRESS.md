@@ -408,6 +408,59 @@ the points marked "unverified" still need a check with those hosts allowed.
   shadows green-tinted, METAR badge gold tint, manifest `theme_color` `#0d2b1f`.
 - Kept on purpose: cream backgrounds, altitude colours, delay orange/red, diverted amber, red alerts, blue app icon.
 
+## Command Center (planned 2026-12-07, user request) — plan only, nothing built
+A private control room for the project: current version, changes, test status, Worker and sources, commercial
+readiness, buttons that act, and Claude. Mockups and plan: Claude design canvas "Flights Command Center — plan and
+mockups" (claude.ai artifact RaLTQrBEXg1BxhA9aSDVvK). The commercial plan itself is made in a separate chat; it writes
+`docs/commercial.json`, which the Command Center only displays.
+
+Decisions:
+- Only the owner uses it. Locked with **Cloudflare Access** (one-email policy) on a free
+  `flights-ops.<subdomain>.workers.dev` address (one-click "Enable Cloudflare Access" on the Worker). No own domain yet.
+- New **`flights-ops` Worker** serves the Command Center pages and its `/api/*` from that one address, and verifies the
+  Access sign-in token on every request. The public app (GitHub Pages) and `flights-proxy` stay unchanged; the ops
+  Worker only reads the proxy's health, secret names and traffic.
+- Status is read live from GitHub (PROGRESS.md, CHANGELOG.md, `sw.js`, commits), so no new generated data files.
+- Buttons act: redeploy proxy, server-side API check, set/rotate a proxy secret, release prep (as a Claude phase).
+  Every acting route: Access check, confirm dialog, audit log. No merge or delete buttons.
+- Test ticks (PC / iPhone) synced through KV, so both devices show the same.
+- **Claude, private to the owner, on the owner's Claude subscription (no API key):**
+  - "Start a phase": GitHub workflow runs Anthropic's official Claude Code action (`CLAUDE_CODE_OAUTH_TOKEN` from
+    `claude setup-token`) on a new branch; ends in a pull request; merging stays manual on GitHub.
+  - "Ask chat": chat about the app inside the Command Center. Each message runs a read-only Claude Code workflow
+    (no write tools, no push, no secrets) on the repo + live status; answer returns in about a minute; history in KV.
+  - Why via GitHub Actions: Anthropic only allows subscription use in Claude Code and its own apps, not in custom
+    pages calling Claude directly. To check in phase 0: whether these runs use the plan's normal limits or a
+    separate programmatic allowance.
+- New folders `command/` (pages, small ES modules, no build step) and `ops-worker/`. Proposed CLAUDE.md additions
+  (add in phase A): Command Center code only in those folders; its network calls go through `command/js/ops-api.js`;
+  keys only as Worker or GitHub secrets; every acting route checks Access, confirms and logs.
+- Running cost: $0 extra (Cloudflare free plan for Workers/KV/Access with one user, GitHub Actions free on a public
+  repo, Claude on the existing plan).
+
+Keys (each limited to its job):
+
+| Key | Lives in | Allows |
+|---|---|---|
+| `CF_API_TOKEN` | ops Worker secret | Read traffic numbers; read and set `flights-proxy` secrets |
+| `GITHUB_TOKEN` (fine-grained) | ops Worker secret | This repo only: start workflows, read files, runs, pull requests |
+| `CLAUDE_CODE_OAUTH_TOKEN` | GitHub secret | Claude Code on the owner's plan: phases and Ask chat |
+| `CLOUDFLARE_API_TOKEN` | GitHub secret | Deploy `flights-proxy` only |
+| KV `OPS_KV` | ops Worker binding | Test ticks, chat history, audit log |
+
+### Command Center phases (one session each, `/clear` between)
+
+| # | Phase | Model | Done when | Status |
+|---|---|---|---|---|
+| 0 | Setup **by Zaf** (~30 min, step-by-step guide to be written): create `flights-ops` Worker, enable Access on its workers.dev address with a one-email policy, create the tokens above, `claude setup-token` → GitHub secret, install the Claude GitHub app | — | Address asks for sign-in; all keys saved | ☐ |
+| A | Status parser `command/js/status-parse.js` (pure): PROGRESS/CHANGELOG/`sw.js` → features, test status, version. One fixed status line per PROGRESS section. Add CLAUDE.md rules | Sonnet | `tests/status-parse.test.mjs` passes on the real PROGRESS.md | ☐ |
+| B | Ops Worker read-only (`ops-worker/worker.js`): serves `command/`, `/api/status`, `/api/proxy`, `/api/github`; verifies Access JWT | Opus design, Sonnet build | Data loads when signed in; requests without Access get 403 | ☐ |
+| C | Screens: Overview, Changes & tests (ticks via `/api/ticks`), Worker & sources, Commercial readiness (reads `docs/commercial.json`) | Sonnet | Tick on PC shows on iPhone; all screens fit iPhone width | ☐ |
+| D | Action buttons: `deploy-proxy.yml`, server-side API check, set/rotate proxy secret; confirm + audit log | Opus review, Sonnet build | Each works once from iPhone and appears in the audit log | ☐ |
+| E | Claude: `claude-phase.yml` (inputs phase/model/notes) + runs list; Ask chat via read-only `claude-ask.yml`, history in KV | Sonnet | A small test phase opens a PR; Ask chat answers "what blocks the next release?" | ☐ |
+
+Not in this plan: merge/delete buttons, other users or roles, the commercial plan itself.
+
 ## Known issues
 - Unknown aircraft/callsigns make adsbdb answer 404; the browser logs these as network errors in the console. Harmless.
 - After a deploy, the first visit may still run cached JS (until the Phase 9 service worker is installed). After that, files are revalidated on every load.
